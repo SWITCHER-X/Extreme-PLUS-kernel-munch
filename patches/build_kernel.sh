@@ -208,7 +208,7 @@ print("[+] Sourced drivers/kernelsu/Kconfig (before first endmenu)")
 PYEOF
     fi
     # Copy FinaSU<->SUSFS compat shim into drivers/kernelsu and add it to the build
-    cp "patches/finasu_susfs_compat.c" drivers/kernelsu/finasu_susfs_compat.c
+    cp "finasu_susfs_compat.c" drivers/kernelsu/finasu_susfs_compat.c
     if ! grep -q "finasu_susfs_compat.o" drivers/kernelsu/Makefile; then
         printf '
 obj-y += finasu_susfs_compat.o
