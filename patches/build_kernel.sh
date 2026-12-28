@@ -191,7 +191,7 @@ inject_finasu() {
     rm -rf drivers/kernelsu
     ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
     if ! grep -q "kernelsu" drivers/Makefile; then
-        printf "\nobj-$(CONFIG_KSU) += kernelsu/\n" >> drivers/Makefile
+        printf '\nobj-\$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
         echo "[+] Hooked kernelsu/ into drivers/Makefile"
     fi
     if ! grep -q 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig; then
