@@ -12,6 +12,7 @@ on:
           - 'ksu_susfs'
           - 'ksu_no_susfs'
           - 'noroot'
+          - 'finasu'
           - 'all'
           - 'both'
       target_os:
@@ -46,6 +47,8 @@ jobs:
             ROOT_LABEL="⚡ Root: KowSU Multi-Manager (Standard Clean KSU / No SuSFS)"
           elif [ "${{ inputs.root_mode }}" = "both" ]; then
             ROOT_LABEL="⚡ Dual Release: KowSU + SuSFS v2.3.0 & Pure Clean Base (No Root)"
+          elif [ "${{ inputs.root_mode }}" = "finasu" ]; then
+            ROOT_LABEL="🌿 Root: FinaSU (LyraVoid) Built-In + SuSFS v2.3.0"
           elif [ "${{ inputs.root_mode }}" = "all" ]; then
             ROOT_LABEL="🚀 Complete Suite: KowSU + SuSFS, KowSU Standard KSU, and Pure Clean Base"
           fi
@@ -387,7 +390,8 @@ jobs:
               "ksu_no_susfs": "⚡ **Root Variant:** KowSU Multi-Manager Root (Standard Clean KSU / No SuSFS)",
               "noroot": "🛡️ **Architecture:** Pure Clean Base (No Root / No SuSFS)",
               "both": "⚡ **Dual Release:** KowSU + SuSFS v2.3.0 Stealth & Pure Clean Base (No Root)",
-              "all": "🚀 **Complete Suite:** All 3 Root Variants (KowSU + SuSFS v2.3.0, Standard Clean KSU, Pure Clean NoRoot)"
+              "finasu": "🌿 **Root Variant:** FinaSU (LyraVoid) Built-In + SuSFS v2.3.0 (Tracepoint backend)",
+              "all": "🚀 **Complete Suite:** All 4 Root Variants (KowSU + SuSFS v2.3.0, Standard Clean KSU, Pure Clean NoRoot, FinaSU Built-In)"
           }
           root_desc = root_map.get(root_mode, f"⚡ **Root Variant:** {root_mode}")
 
@@ -410,7 +414,9 @@ jobs:
               elif "AOSP" in bname:
                   tag = "AOSP"
               
-              if "KowSU_SuSFS" in bname:
+              if "FinaSU_SuSFS" in bname:
+                  tag += " · FinaSU (LyraVoid) Built-In"
+              elif "KowSU_SuSFS" in bname:
                   tag += " · KowSU + SuSFS v2.3.0"
               elif "KowSU_NoSuSFS" in bname:
                   tag += " · Standard Clean KSU"
@@ -508,6 +514,8 @@ jobs:
             ROOT_DESC="⚡ <b>Root:</b> KowSU Multi-Manager (Standard Clean KSU / No SuSFS)"
           elif [ "${{ inputs.root_mode }}" = "both" ]; then
             ROOT_DESC="⚡ <b>Root Variants:</b> KowSU Multi-Manager (SuSFS v2.3.0) + Pure Clean Base (No Root)"
+          elif [ "${{ inputs.root_mode }}" = "finasu" ]; then
+            ROOT_DESC="🌿 <b>Root:</b> FinaSU (LyraVoid) Built-In + SuSFS v2.3.0"
           elif [ "${{ inputs.root_mode }}" = "all" ]; then
             ROOT_DESC="🚀 <b>Root Variants:</b> All 3 (KowSU + SuSFS v2.3.0, KowSU Standard KSU, Pure Clean)"
           fi
@@ -537,7 +545,9 @@ jobs:
               TARGET_TAG="⚡ <b>Target ROM:</b> POCO F4 (munch)"
             fi
 
-            if [[ "$BNAME" == *"KowSU_SuSFS"* ]]; then
+            if [[ "$BNAME" == *"FinaSU_SuSFS"* ]]; then
+              VARIANT_TAG="🌿 <b>Variant:</b> FinaSU (LyraVoid) Built-In + SuSFS v2.3.0"
+            elif [[ "$BNAME" == *"KowSU_SuSFS"* ]]; then
               VARIANT_TAG="⚡ <b>Variant:</b> KowSU Multi-Manager Root (SuSFS v2.3.0)"
             elif [[ "$BNAME" == *"KowSU_NoSuSFS"* ]]; then
               VARIANT_TAG="⚡ <b>Variant:</b> KowSU Multi-Manager Root (Standard Clean KSU / No SuSFS)"
