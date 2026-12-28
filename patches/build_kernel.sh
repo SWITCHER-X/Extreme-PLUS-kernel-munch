@@ -524,26 +524,6 @@ build_target_os() {
                 -e KSU_SUSFS_SUS_MAP \
                 -d KSU_DISABLE_MANAGER \
                 -d KSU_DISABLE_POLICY
-        else
-            echo "[*] Injecting KowSU Multi-Manager (Standard / No SuSFS Features) Configuration into ${OS_UPPER} .config..."
-            scripts/config --file "${OUT_DIR}/.config" \
-                -e KSU \
-                -e KSU_SUSFS \
-                -d KSU_TRACEPOINT_HOOK \
-                -d KSU_MANUAL_HOOK \
-                -e KSU_MULTI_MANAGER_SUPPORT \
-                -e THREAD_INFO_IN_TASK \
-                -d KSU_SUSFS_SUS_PATH \
-                -d KSU_SUSFS_SUS_MOUNT \
-                -d KSU_SUSFS_SUS_KSTAT \
-                -d KSU_SUSFS_SPOOF_UNAME \
-                -d KSU_SUSFS_ENABLE_LOG \
-                -d KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
-                -d KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-                -d KSU_SUSFS_OPEN_REDIRECT \
-                -d KSU_SUSFS_SUS_MAP \
-                -d KSU_DISABLE_MANAGER \
-                -d KSU_DISABLE_POLICY
         elif [ "$ENABLE_SUSFS" -eq 2 ]; then
             echo "[*] Injecting FinaSU (LyraVoid) Tracepoint + SuSFS v2.3.0 Configuration into ${OS_UPPER} .config..."
             scripts/config --file "${OUT_DIR}/.config" \
@@ -566,6 +546,26 @@ build_target_os() {
                 -e KSU_SUSFS_OPEN_REDIRECT \
                 -e KSU_SUSFS_SUS_MAP \
                 -e KSU_DYNAMIC_MANAGER \
+                -d KSU_DISABLE_MANAGER \
+                -d KSU_DISABLE_POLICY
+        else
+            echo "[*] Injecting KowSU Multi-Manager (Standard / No SuSFS Features) Configuration into ${OS_UPPER} .config..."
+            scripts/config --file "${OUT_DIR}/.config" \
+                -e KSU \
+                -e KSU_SUSFS \
+                -d KSU_TRACEPOINT_HOOK \
+                -d KSU_MANUAL_HOOK \
+                -e KSU_MULTI_MANAGER_SUPPORT \
+                -e THREAD_INFO_IN_TASK \
+                -d KSU_SUSFS_SUS_PATH \
+                -d KSU_SUSFS_SUS_MOUNT \
+                -d KSU_SUSFS_SUS_KSTAT \
+                -d KSU_SUSFS_SPOOF_UNAME \
+                -d KSU_SUSFS_ENABLE_LOG \
+                -d KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+                -d KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+                -d KSU_SUSFS_OPEN_REDIRECT \
+                -d KSU_SUSFS_SUS_MAP \
                 -d KSU_DISABLE_MANAGER \
                 -d KSU_DISABLE_POLICY
         fi
