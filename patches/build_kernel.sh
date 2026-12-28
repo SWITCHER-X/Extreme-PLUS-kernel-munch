@@ -207,13 +207,13 @@ open(path, "w").write(text)
 print("[+] Sourced drivers/kernelsu/Kconfig (before first endmenu)")
 PYEOF
     fi
-    # Copy FinaSU<->SUSFS compat shim into drivers/kernelsu and add it to kernelsu-objs in Kbuild
-    cp "finasu_susfs_compat.c" drivers/kernelsu/finasu_susfs_compat.c
-    if ! grep -q "finasu_susfs_compat" drivers/kernelsu/Kbuild; then
+    # Copy FinaSU<->SUSFS compat shim into fs/ (always compiled, alongside fs/susfs.o)
+    cp "finasu_susfs_compat.c" fs/finasu_susfs_compat.c
+    if ! grep -q "finasu_susfs_compat.o" fs/Makefile; then
         printf '
-kernelsu-objs += finasu_susfs_compat.o
-' >> drivers/kernelsu/Kbuild
-        echo "[+] Added finasu_susfs_compat.o to drivers/kernelsu/Kbuild"
+obj-y += finasu_susfs_compat.o
+' >> fs/Makefile
+        echo "[+] Added finasu_susfs_compat.o to fs/Makefile"
     fi
     if [ ! -f "extract_manager_cert.py" ]; then
         echo "❌ [ERROR] extract_manager_cert.py missing (should be copied from patches/)."
