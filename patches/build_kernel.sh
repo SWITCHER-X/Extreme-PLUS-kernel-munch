@@ -10,7 +10,7 @@ trap 'echo "❌ [ERROR] Script failed on line $LINENO"; exit 1' ERR
 
 if [ -z "$1" ]; then
     echo "[!] Error: No device specified."
-    echo "Usage: $0 <device_name> [root|noroot|both] [hyperos|aosp|both]"
+    echo "Usage: $0 <device_name> [ksu_susfs|ksu_no_susfs|noroot|finasu|both|all] [hyperos|aosp|both]"
     exit 1
 fi
 
@@ -34,6 +34,9 @@ case "$ROOT_MODE" in
         ;;
     both)
         ROOT_MODE="both"
+        ;;
+    finasu)
+        ROOT_MODE="finasu"
         ;;
     *)
         ROOT_MODE="ksu_susfs"
@@ -59,6 +62,10 @@ export CROSS_COMPILE_ARM32="arm-linux-gnueabi-"
 export CCACHE_DIR="$HOME/.cache/ccache_mikernel"
 export CCACHE_EXEC=$(command -v ccache)
 export USE_CCACHE=1
+
+# Kernel version-string identity: "Linux version ... (notswitcherx@ExtremePlus) ..."
+export KBUILD_BUILD_USER="notswitcherx"
+export KBUILD_BUILD_HOST="ExtremePlus"
 
 TOTAL_CORES=$(nproc --all)
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -158,6 +165,73 @@ if apk_sign_path:
     echo "CONFIG_KSU_MULTI_MANAGER_SUPPORT=y" >> "arch/arm64/configs/${DEFCONFIG}"
     echo "CONFIG_THREAD_INFO_IN_TASK=y" >> "arch/arm64/configs/${DEFCONFIG}"
     echo "[+] RKSU / ReSukiSU Multi-Manager Non-GKI setup finished."
+}
+
+# ------------------------------------------
+# 3b. FinaSU (LyraVoid) Setup Function
+# ------------------------------------------
+inject_finasu() {
+    if [ -L "drivers/kernelsu" ] && [ -f "FinaSU/kernel/Kbuild" ]; then
+        echo "[*] FinaSU source already present, skipping re-injection..."
+        return 0
+    fi
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "⚡ Injecting FinaSU (v2.2.2) built-in driver (SUSFS v2.3.0 ships in-tree)..."
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    if [ ! -f "fs/susfs.c" ]; then
+        echo "❌ [ERROR] fs/susfs.c missing: pinned kernel tree must ship SUSFS kernel-side."
+        exit 1
+    fi
+    rm -rf FinaSU
+    git clone --depth 1 --branch v2.2.2 https://github.com/LyraVoid/FinaSU.git FinaSU || exit 1
+    if [ ! -f "FinaSU/kernel/Kbuild" ]; then
+        echo "❌ [ERROR] FinaSU checkout incomplete (FinaSU/kernel/Kbuild missing)."
+        exit 1
+    fi
+    rm -rf drivers/kernelsu
+    ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
+    if ! grep -q "kernelsu" drivers/Makefile; then
+        printf "\nobj-$(CONFIG_KSU) += kernelsu/\n" >> drivers/Makefile
+        echo "[+] Hooked kernelsu/ into drivers/Makefile"
+    fi
+    if ! grep -q 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig; then
+        python3 - <<'PYEOF'
+path = "drivers/Kconfig"
+text = open(path).read()
+needle = "endmenu"
+idx = text.find(needle)
+if idx == -1:
+    raise SystemExit("drivers/Kconfig: endmenu anchor not found")
+text = text[:idx] + 'source "drivers/kernelsu/Kconfig"\n' + text[idx:]
+open(path, "w").write(text)
+print("[+] Sourced drivers/kernelsu/Kconfig (before first endmenu)")
+PYEOF
+    fi
+    if [ ! -f "extract_manager_cert.py" ]; then
+        echo "❌ [ERROR] extract_manager_cert.py missing (should be copied from patches/)."
+        exit 1
+    fi
+    FINASU_APK_URL=$(curl -s https://api.github.com/repos/LyraVoid/FinaSU/releases/latest | grep "browser_download_url.*\.apk" | head -n 1 | cut -d '"' -f 4)
+    if [ -z "${FINASU_APK_URL}" ]; then
+        FINASU_APK_URL="https://github.com/LyraVoid/FinaSU/releases/download/v2.2.2/FinaSU_v2.2.2_33467-release.apk"
+        echo "[!] GitHub API lookup failed; using pinned v2.2.2 manager APK URL."
+    fi
+    echo "[*] Downloading FinaSU manager APK: ${FINASU_APK_URL}"
+    curl -sL --fail --retry 3 --max-time 300 -o FinaSU/manager.apk "${FINASU_APK_URL}" || {
+        echo "❌ [ERROR] FinaSU manager APK download failed."
+        exit 1
+    }
+    CERT_INFO=$(python3 extract_manager_cert.py FinaSU/manager.apk | head -n 1)
+    FINASU_CERT_SIZE=$(echo "${CERT_INFO}" | awk '{print $1}')
+    FINASU_CERT_HASH=$(echo "${CERT_INFO}" | awk '{print $2}')
+    if [ -z "${FINASU_CERT_SIZE}" ] || [ -z "${FINASU_CERT_HASH}" ]; then
+        echo "❌ [ERROR] Could not extract FinaSU manager signing cert (size/hash)."
+        exit 1
+    fi
+    export FINASU_CERT_SIZE FINASU_CERT_HASH
+    echo "[+] FinaSU manager cert (slot 2): size=${FINASU_CERT_SIZE} sha256=${FINASU_CERT_HASH}"
+    echo "CONFIG_KSU=y" >> "arch/arm64/configs/${DEFCONFIG}"
+    echo "[+] FinaSU setup finished."
 }
 
 # ------------------------------------------
@@ -335,6 +409,12 @@ build_target_os() {
         ROOT_LABEL="KowSU Multi-Manager (No SuSFS)"
         ROOT_BANNER="KowSU Multi-Manager (Clean / No SuSFS)"
         ZIP_SUFFIX="KowSU_NoSuSFS"
+    elif [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
+        ENABLE_KSU=1
+        ENABLE_SUSFS=2
+        ROOT_LABEL="FinaSU (LyraVoid) + SuSFS"
+        ROOT_BANNER="FinaSU + SuSFS (LyraVoid)"
+        ZIP_SUFFIX="FinaSU_SuSFS"
     fi
     local OUT_DIR="${KERNEL_DIR}/out_${OS}"
     local MAKE_OPTS=(
@@ -348,6 +428,11 @@ build_target_os() {
         CROSS_COMPILE="${CROSS_COMPILE}"
         CROSS_COMPILE_ARM32="${CROSS_COMPILE_ARM32}"
     )
+    if [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
+        # FinaSU: trusted manager cert (slot 2) + mandatory preinit runner
+        MAKE_OPTS+=(KSU_EXPECTED_SIZE2="${FINASU_CERT_SIZE}" KSU_EXPECTED_HASH2="${FINASU_CERT_HASH}" KSU_SECOND_SIGNATURE_RELEASE=1 KSU_REQUIRE_PREINIT=1)
+    fi
+
 
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -457,6 +542,30 @@ build_target_os() {
                 -d KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
                 -d KSU_SUSFS_OPEN_REDIRECT \
                 -d KSU_SUSFS_SUS_MAP \
+                -d KSU_DISABLE_MANAGER \
+                -d KSU_DISABLE_POLICY
+        elif [ "$ENABLE_SUSFS" -eq 2 ]; then
+            echo "[*] Injecting FinaSU (LyraVoid) Tracepoint + SuSFS v2.3.0 Configuration into ${OS_UPPER} .config..."
+            scripts/config --file "${OUT_DIR}/.config" \
+                -e KSU \
+                -e KPROBES \
+                -e KALLSYMS_ALL \
+                -e EXT4_FS \
+                -e HEADERS_INSTALL \
+                -e THREAD_INFO_IN_TASK \
+                -e KSU_HOOK_TRACEPOINT \
+                -d KSU_HOOK_SUSFS_INLINE \
+                -e KSU_SUSFS \
+                -e KSU_SUSFS_SUS_PATH \
+                -e KSU_SUSFS_SUS_MOUNT \
+                -e KSU_SUSFS_SUS_KSTAT \
+                -e KSU_SUSFS_SPOOF_UNAME \
+                -e KSU_SUSFS_ENABLE_LOG \
+                -e KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+                -e KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+                -e KSU_SUSFS_OPEN_REDIRECT \
+                -e KSU_SUSFS_SUS_MAP \
+                -e KSU_DYNAMIC_MANAGER \
                 -d KSU_DISABLE_MANAGER \
                 -d KSU_DISABLE_POLICY
         fi
@@ -594,6 +703,24 @@ build_target_os() {
         echo "❌ [ERROR] EXTREME+ is not configured as the active default governor on boot."
         grep '^CONFIG_CPU_FREQ_DEFAULT_GOV' "${OUT_DIR}/.config" || true
         exit 1
+    fi
+
+    # FinaSU must be built-in (Tracepoint backend) with SUSFS enabled.
+    if [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
+        for sym in CONFIG_KSU CONFIG_KPROBES CONFIG_KALLSYMS_ALL CONFIG_KSU_HOOK_TRACEPOINT CONFIG_KSU_SUSFS; do
+            if ! grep -qx "${sym}=y" "${OUT_DIR}/.config"; then
+                echo "❌ [ERROR] FinaSU requires ${sym}=y (check .config after olddefconfig)."
+                grep '^CONFIG_\(KSU\|KPROBES\|KALLSYMS_ALL\)' "${OUT_DIR}/.config" || true
+                exit 1
+            fi
+        done
+        echo "✅ FinaSU config gate passed (KSU=y Tracepoint + SUSFS; manager cert slot2 size: ${FINASU_CERT_SIZE})"
+    fi
+
+    # 7b. FinaSU preinit runner needs UAPI headers in the objtree.
+    if [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
+        echo "[*] Installing UAPI headers for FinaSU preinit (headers_install)..."
+        make -j"${TOTAL_CORES}" "${MAKE_OPTS[@]}" headers_install
     fi
 
     # 8. Compile Master DTB Table & DTBO
@@ -799,6 +926,15 @@ elif [ "$ROOT_MODE" == "ksu_susfs" ]; then
     if [ "$TARGET_OS" == "aosp" ] || [ "$TARGET_OS" == "both" ]; then
         build_target_os "aosp" 1
     fi
+elif [ "$ROOT_MODE" == "finasu" ]; then
+    echo "[*] Executing FinaSU (LyraVoid) Built-In + SuSFS v2.3.0 Build..."
+    inject_finasu
+    if [ "$TARGET_OS" == "hyperos" ] || [ "$TARGET_OS" == "both" ]; then
+        build_target_os "hyperos" 3
+    fi
+    if [ "$TARGET_OS" == "aosp" ] || [ "$TARGET_OS" == "both" ]; then
+        build_target_os "aosp" 3
+    fi
 elif [ "$ROOT_MODE" == "both" ]; then
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "🚀 DUAL BUILD REQUESTED: Compiling Pure Clean & KowSU + SuSFS!"
@@ -823,6 +959,7 @@ elif [ "$ROOT_MODE" == "all" ]; then
     echo "   1. Pure Clean Base (No Root)"
     echo "   2. KowSU Multi-Manager (Standard / No SuSFS)"
     echo "   3. KowSU Multi-Manager + SuSFS v2.3.0"
+    echo "   4. FinaSU (LyraVoid) Built-In + SuSFS v2.3.0"
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     sed -i '/CONFIG_KSU/d' "arch/arm64/configs/${DEFCONFIG}" 2>/dev/null || true
     if [ "$TARGET_OS" == "hyperos" ] || [ "$TARGET_OS" == "both" ]; then
@@ -843,6 +980,13 @@ elif [ "$ROOT_MODE" == "all" ]; then
     fi
     if [ "$TARGET_OS" == "aosp" ] || [ "$TARGET_OS" == "both" ]; then
         build_target_os "aosp" 1
+    fi
+    inject_finasu
+    if [ "$TARGET_OS" == "hyperos" ] || [ "$TARGET_OS" == "both" ]; then
+        build_target_os "hyperos" 3
+    fi
+    if [ "$TARGET_OS" == "aosp" ] || [ "$TARGET_OS" == "both" ]; then
+        build_target_os "aosp" 3
     fi
 fi
 
