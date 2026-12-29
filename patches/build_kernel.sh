@@ -278,6 +278,110 @@ if old not in t:
 open(path, "w").write(t.replace(old, new))
 print("[+] Patched FinaSU init.c for 4.19 MODULE_IMPORT_NS compatibility")
 PY
+    # 4.19 compat: file_wrapper uses iopoll/remap_file_range not present on 4.19.
+    python3 - <<'PY'
+path = "FinaSU/kernel/infra/file_wrapper.c"
+t = open(path).read()
+
+old = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static int ksu_wrapper_iopoll(struct kiocb *kiocb, struct io_comp_batch *icb, unsigned int v)
+{
+    struct ksu_file_wrapper *data = kiocb->ki_filp->private_data;
+    struct file *orig = data->orig;
+    kiocb->ki_filp = orig;
+    return orig->f_op->iopoll(kiocb, icb, v);
+}
+#else
+static int ksu_wrapper_iopoll(struct kiocb *kiocb, bool spin)
+{
+    struct ksu_file_wrapper *data = kiocb->ki_filp->private_data;
+    struct file *orig = data->orig;
+    kiocb->ki_filp = orig;
+    return orig->f_op->iopoll(kiocb, spin);
+}
+#endif"""
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static int ksu_wrapper_iopoll(struct kiocb *kiocb, struct io_comp_batch *icb, unsigned int v)
+{
+    struct ksu_file_wrapper *data = kiocb->ki_filp->private_data;
+    struct file *orig = data->orig;
+    kiocb->ki_filp = orig;
+    return orig->f_op->iopoll(kiocb, icb, v);
+}
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+static int ksu_wrapper_iopoll(struct kiocb *kiocb, bool spin)
+{
+    struct ksu_file_wrapper *data = kiocb->ki_filp->private_data;
+    struct file *orig = data->orig;
+    kiocb->ki_filp = orig;
+    return orig->f_op->iopoll(kiocb, spin);
+}
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU file_wrapper iopoll def anchor not found")
+t = t.replace(old, new)
+
+old = """    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;"""
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU file_wrapper iopoll op anchor not found")
+t = t.replace(old, new)
+
+old = """// no REMAP_FILE_DEDUP: use file_in
+// https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/fs/read_write.c;l=1598-1599;drc=398da7defe218d3e51b0f3bdff75147e28125b60
+// https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/fs/remap_range.c;l=403-404;drc=398da7defe218d3e51b0f3bdff75147e28125b60
+// REMAP_FILE_DEDUP: use file_out
+// https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/fs/remap_range.c;l=483-484;drc=398da7defe218d3e51b0f3bdff75147e28125b60
+static loff_t ksu_wrapper_remap_file_range(struct file *file_in, loff_t pos_in, struct file *file_out, loff_t pos_out,
+                                           loff_t len, unsigned int remap_flags)
+{
+    if (remap_flags & REMAP_FILE_DEDUP) {
+        struct ksu_file_wrapper *data = file_out->private_data;
+        struct file *orig = data->orig;
+        return orig->f_op->remap_file_range(file_in, pos_in, orig, pos_out, len, remap_flags);
+    } else {
+        struct ksu_file_wrapper *data = file_in->private_data;
+        struct file *orig = data->orig;
+        return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);
+    }
+}"""
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
+// no REMAP_FILE_DEDUP: use file_in
+// https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/fs/read_write.c;l=1598-1599;drc=398da7defe218d3e51b0f3bdff75147e28125b60
+// https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/fs/remap_range.c;l=403-404;drc=398da7defe218d3e51b0f3bdff75147e28125b60
+// REMAP_FILE_DEDUP: use file_out
+// https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/fs/remap_range.c;l=483-484;drc=398da7defe218d3e51b0f3bdff75147e28125b60
+static loff_t ksu_wrapper_remap_file_range(struct file *file_in, loff_t pos_in, struct file *file_out, loff_t pos_out,
+                                           loff_t len, unsigned int remap_flags)
+{
+    if (remap_flags & REMAP_FILE_DEDUP) {
+        struct ksu_file_wrapper *data = file_out->private_data;
+        struct file *orig = data->orig;
+        return orig->f_op->remap_file_range(file_in, pos_in, orig, pos_out, len, remap_flags);
+    } else {
+        struct ksu_file_wrapper *data = file_in->private_data;
+        struct file *orig = data->orig;
+        return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);
+    }
+}
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU file_wrapper remap def anchor not found")
+t = t.replace(old, new)
+
+old = """    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;"""
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
+    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU file_wrapper remap op anchor not found")
+t = t.replace(old, new)
+
+open(path, "w").write(t)
+print("[+] Patched FinaSU file_wrapper.c for 4.19 (no iopoll/remap_file_range)")
+PY
     rm -rf drivers/kernelsu
     ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
     if ! grep -q "kernelsu" drivers/Makefile; then
