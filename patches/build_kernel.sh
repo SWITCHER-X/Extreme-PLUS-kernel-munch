@@ -114,7 +114,23 @@ inject_ksu_susfs() {
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "⚡ Injecting ReSukiSU / KowSU Multi-Manager & SuSFS v2.3.0 Source..."
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-    curl -LSs "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" | bash -s -- v4.2.0-rc3
+    # ReSukiSU main setup.sh now clones Baka-SU/BakaSU after the project rename, and tag
+    # v4.2.0-rc3 was removed, causing fallback to incompatible BakaSU main (needs newer SUSFS).
+    # Pin the pre-rename setup.sh and exact v4.2.0-rc3 commit (compatible with SUSFS v2.3.0).
+    local RESUKISU_COMMIT="239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb"
+    local RESUKISU_SETUP_COMMIT="6930e97b59f8f5a7a2e75583f7be1cf982856157"
+    curl -LSs --fail "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/${RESUKISU_SETUP_COMMIT}/kernel/setup.sh" -o ksu_setup_pinned.sh || true
+    if [ -s ksu_setup_pinned.sh ]; then
+        bash ksu_setup_pinned.sh "${RESUKISU_COMMIT}" || echo "[!] Pinned setup.sh exited non-zero; verifying KernelSU checkout directly..."
+    fi
+    rm -f ksu_setup_pinned.sh
+    if [ -d "KernelSU/.git" ]; then
+        git -C KernelSU checkout "${RESUKISU_COMMIT}" || { echo "❌ [ERROR] Failed to checkout pinned ReSukiSU commit ${RESUKISU_COMMIT}"; exit 1; }
+    fi
+    if [ ! -f "drivers/kernelsu/Kconfig" ]; then
+        echo "❌ [ERROR] ReSukiSU/KowSU injection failed: drivers/kernelsu/Kconfig not found."
+        exit 1
+    fi
 
     if [ -f "drivers/kernelsu/Kconfig" ]; then
         sed -i 's/default KSU_TRACEPOINT_HOOK/default KSU_SUSFS/' drivers/kernelsu/Kconfig
@@ -145,6 +161,8 @@ if apk_sign_path:
             !strcmp(pkg_buf, "org.bakasu.bakasu") ||
             !strcmp(pkg_buf, "com.sukisu.ultra") ||
             !strcmp(pkg_buf, "com.kowx712.supermanager") ||
+            !strcmp(pkg_buf, "me.yuki.fina") ||
+            !strcmp(pkg_buf, "me.yuki.fina.pr") ||
             !strcmp(pkg_buf, "com.resukisu")) {
             pr_info("PROJECT EXTREME+: Manager recognized by known package name: %s\\n", pkg_buf);
             *signature_index = 0;
@@ -469,9 +487,16 @@ build_target_os() {
         CROSS_COMPILE="${CROSS_COMPILE}"
         CROSS_COMPILE_ARM32="${CROSS_COMPILE_ARM32}"
     )
-    # Embed FinaSU manager cert (slot 2) for FinaSU-manager compatibility on ALL rooted builds
+    # Embed FinaSU manager cert for FinaSU-manager compatibility on ALL rooted builds.
+    # FinaSU uses slot 2 (KSU_EXPECTED_SIZE2/HASH2 + release flag); ReSukiSU/KowSU ignores those
+    # and instead supports its custom PR-build slot (EXPECTED_PR_BUILD_SIZE/HASH), which is
+    # cryptographically verified alongside all built-in manager certs.
     if [ -n "${FINASU_CERT_SIZE:-}" ] && [ -n "${FINASU_CERT_HASH:-}" ]; then
-        MAKE_OPTS+=(KSU_EXPECTED_SIZE2="${FINASU_CERT_SIZE}" KSU_EXPECTED_HASH2="${FINASU_CERT_HASH}" KSU_SECOND_SIGNATURE_RELEASE=1)
+        if [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
+            MAKE_OPTS+=(KSU_EXPECTED_SIZE2="${FINASU_CERT_SIZE}" KSU_EXPECTED_HASH2="${FINASU_CERT_HASH}" KSU_SECOND_SIGNATURE_RELEASE=1)
+        else
+            MAKE_OPTS+=(KSU_EXPECTED_PR_BUILD_SIZE="${FINASU_CERT_SIZE}" KSU_EXPECTED_PR_BUILD_HASH="${FINASU_CERT_HASH}")
+        fi
     fi
     # FinaSU driver also requires mandatory preinit runner
     if [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
