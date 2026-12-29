@@ -257,6 +257,27 @@ inject_finasu() {
         echo "❌ [ERROR] FinaSU checkout incomplete (FinaSU/kernel/Kbuild missing)."
         exit 1
     fi
+    # 4.19 compat: MODULE_IMPORT_NS is unavailable/quoted differently on this tree.
+    python3 - <<'PY'
+path = "FinaSU/kernel/core/init.c"
+t = open(path).read()
+old = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+#else
+MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+#endif"""
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+#elif defined(MODULE_IMPORT_NS)
+MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU MODULE_IMPORT_NS compat patch anchor not found")
+open(path, "w").write(t.replace(old, new))
+print("[+] Patched FinaSU init.c for 4.19 MODULE_IMPORT_NS compatibility")
+PY
     rm -rf drivers/kernelsu
     ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
     if ! grep -q "kernelsu" drivers/Makefile; then
