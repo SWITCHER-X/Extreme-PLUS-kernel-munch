@@ -108,6 +108,7 @@ EOF
 inject_ksu_susfs() {
     if [ -d "KernelSU" ] || [ -d "drivers/kernelsu" ]; then
         echo "[*] ReSukiSU source already present, skipping re-injection..."
+        prepare_finasu_cert
         return 0
     fi
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -164,7 +165,48 @@ if apk_sign_path:
     echo "CONFIG_KSU_SUSFS=y" >> "arch/arm64/configs/${DEFCONFIG}"
     echo "CONFIG_KSU_MULTI_MANAGER_SUPPORT=y" >> "arch/arm64/configs/${DEFCONFIG}"
     echo "CONFIG_THREAD_INFO_IN_TASK=y" >> "arch/arm64/configs/${DEFCONFIG}"
+    # Bake FinaSU manager cert for FinaSU-manager compatibility on KowSU builds
+    prepare_finasu_cert
+
     echo "[+] RKSU / ReSukiSU Multi-Manager Non-GKI setup finished."
+}
+
+# ------------------------------------------
+# 3b. FinaSU cert helper (for FinaSU + KowSU compatibility)
+# ------------------------------------------
+prepare_finasu_cert() {
+    if [ -n "${FINASU_CERT_SIZE:-}" ] && [ -n "${FINASU_CERT_HASH:-}" ]; then
+        echo "[*] FinaSU manager cert already prepared (size=${FINASU_CERT_SIZE})"
+        return 0
+    fi
+    if [ ! -f "extract_manager_cert.py" ]; then
+        echo "❌ [ERROR] extract_manager_cert.py missing (should be copied from patches/)."
+        exit 1
+    fi
+    mkdir -p FinaSU
+    local FINASU_APK_URL
+    FINASU_APK_URL=$(curl -s https://api.github.com/repos/LyraVoid/FinaSU/releases/latest | grep "browser_download_url.*\.apk" | head -n 1 | cut -d '"' -f 4)
+    if [ -z "${FINASU_APK_URL}" ]; then
+        FINASU_APK_URL="https://github.com/LyraVoid/FinaSU/releases/download/v2.2.2/FinaSU_v2.2.2_33467-release.apk"
+        echo "[!] GitHub API lookup failed; using pinned v2.2.2 manager APK URL."
+    fi
+    if [ ! -f "FinaSU/manager.apk" ]; then
+        echo "[*] Downloading FinaSU manager APK for cert: ${FINASU_APK_URL}"
+        curl -sL --fail --retry 3 --max-time 300 -o FinaSU/manager.apk "${FINASU_APK_URL}" || {
+            echo "❌ [ERROR] FinaSU manager APK download failed."
+            exit 1
+        }
+    fi
+    local CERT_INFO
+    CERT_INFO=$(python3 extract_manager_cert.py FinaSU/manager.apk | head -n 1)
+    FINASU_CERT_SIZE=$(echo "${CERT_INFO}" | awk '{print $1}')
+    FINASU_CERT_HASH=$(echo "${CERT_INFO}" | awk '{print $2}')
+    if [ -z "${FINASU_CERT_SIZE}" ] || [ -z "${FINASU_CERT_HASH}" ]; then
+        echo "❌ [ERROR] Could not extract FinaSU manager signing cert (size/hash)."
+        exit 1
+    fi
+    export FINASU_CERT_SIZE FINASU_CERT_HASH
+    echo "[+] FinaSU manager cert ready (slot 2): size=${FINASU_CERT_SIZE} sha256=${FINASU_CERT_HASH}"
 }
 
 # ------------------------------------------
@@ -173,6 +215,7 @@ if apk_sign_path:
 inject_finasu() {
     if [ -L "drivers/kernelsu" ] && [ -f "FinaSU/kernel/Kbuild" ]; then
         echo "[*] FinaSU source already present, skipping re-injection..."
+        prepare_finasu_cert
         return 0
     fi
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -215,29 +258,7 @@ obj-y += finasu_susfs_compat.o
 ' >> fs/Makefile
         echo "[+] Added finasu_susfs_compat.o to fs/Makefile"
     fi
-    if [ ! -f "extract_manager_cert.py" ]; then
-        echo "❌ [ERROR] extract_manager_cert.py missing (should be copied from patches/)."
-        exit 1
-    fi
-    FINASU_APK_URL=$(curl -s https://api.github.com/repos/LyraVoid/FinaSU/releases/latest | grep "browser_download_url.*\.apk" | head -n 1 | cut -d '"' -f 4)
-    if [ -z "${FINASU_APK_URL}" ]; then
-        FINASU_APK_URL="https://github.com/LyraVoid/FinaSU/releases/download/v2.2.2/FinaSU_v2.2.2_33467-release.apk"
-        echo "[!] GitHub API lookup failed; using pinned v2.2.2 manager APK URL."
-    fi
-    echo "[*] Downloading FinaSU manager APK: ${FINASU_APK_URL}"
-    curl -sL --fail --retry 3 --max-time 300 -o FinaSU/manager.apk "${FINASU_APK_URL}" || {
-        echo "❌ [ERROR] FinaSU manager APK download failed."
-        exit 1
-    }
-    CERT_INFO=$(python3 extract_manager_cert.py FinaSU/manager.apk | head -n 1)
-    FINASU_CERT_SIZE=$(echo "${CERT_INFO}" | awk '{print $1}')
-    FINASU_CERT_HASH=$(echo "${CERT_INFO}" | awk '{print $2}')
-    if [ -z "${FINASU_CERT_SIZE}" ] || [ -z "${FINASU_CERT_HASH}" ]; then
-        echo "❌ [ERROR] Could not extract FinaSU manager signing cert (size/hash)."
-        exit 1
-    fi
-    export FINASU_CERT_SIZE FINASU_CERT_HASH
-    echo "[+] FinaSU manager cert (slot 2): size=${FINASU_CERT_SIZE} sha256=${FINASU_CERT_HASH}"
+    prepare_finasu_cert
     echo "CONFIG_KSU=y" >> "arch/arm64/configs/${DEFCONFIG}"
     echo "[+] FinaSU setup finished."
 }
@@ -436,9 +457,13 @@ build_target_os() {
         CROSS_COMPILE="${CROSS_COMPILE}"
         CROSS_COMPILE_ARM32="${CROSS_COMPILE_ARM32}"
     )
+    # Embed FinaSU manager cert (slot 2) for FinaSU-manager compatibility on ALL rooted builds
+    if [ -n "${FINASU_CERT_SIZE:-}" ] && [ -n "${FINASU_CERT_HASH:-}" ]; then
+        MAKE_OPTS+=(KSU_EXPECTED_SIZE2="${FINASU_CERT_SIZE}" KSU_EXPECTED_HASH2="${FINASU_CERT_HASH}" KSU_SECOND_SIGNATURE_RELEASE=1)
+    fi
+    # FinaSU driver also requires mandatory preinit runner
     if [ "$ROOT_TYPE" == "3" ] || [ "$ROOT_TYPE" == "finasu" ]; then
-        # FinaSU: trusted manager cert (slot 2) + mandatory preinit runner
-        MAKE_OPTS+=(KSU_EXPECTED_SIZE2="${FINASU_CERT_SIZE}" KSU_EXPECTED_HASH2="${FINASU_CERT_HASH}" KSU_SECOND_SIGNATURE_RELEASE=1 KSU_REQUIRE_PREINIT=1)
+        MAKE_OPTS+=(KSU_REQUIRE_PREINIT=1)
     fi
 
 
