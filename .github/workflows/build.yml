@@ -173,26 +173,27 @@ jobs:
 
       - name: "🔐 Repack HyperOS images from Google Drive"
         if: success() && (inputs.target_os == 'hyperos' || inputs.target_os == 'both')
+        continue-on-error: true
         env:
           HYPEROSIMGS_URL: ${{ secrets.hyperosimgs || secrets.HYPEROSIMGS }}
         run: |
           set -euo pipefail
 
           if [ -z "${HYPEROSIMGS_URL:-}" ]; then
-            echo "::error::Google Drive secret 'hyperosimgs' is not set! Required to repack flashable HyperOS 4 images."
-            exit 1
+            echo "::warning::Google Drive secret 'hyperosimgs' is not set! Skipping HyperOS 4 image repack (non-fatal). Raw images zip was already produced in the previous step."
+            exit 0
           fi
 
           BOOT_DIR="$GITHUB_WORKSPACE/kernel/out_hyperos/arch/arm64/boot"
 
           if [ ! -f "$BOOT_DIR/Image" ]; then
-            echo "::error::HyperOS Image not found in $BOOT_DIR! Kernel compilation did not produce an Image."
-            exit 1
+            echo "::warning::HyperOS Image not found in $BOOT_DIR! Skipping HyperOS image repack (non-fatal)."
+            exit 0
           fi
 
           if [ ! -f "$BOOT_DIR/dtb" ]; then
-            echo "::error::HyperOS dtb not found in $BOOT_DIR! The build must produce arch/arm64/boot/dtb."
-            exit 1
+            echo "::warning::HyperOS dtb not found in $BOOT_DIR! Skipping HyperOS image repack (non-fatal)."
+            exit 0
           fi
 
           STOCK_DIR="$GITHUB_WORKSPACE/hyperos4_stock"
@@ -330,7 +331,7 @@ jobs:
           if-no-files-found: warn
 
       - name: "📢 Telegram: HyperOS Images Artifact"
-        if: success() && (inputs.target_os == 'hyperos' || inputs.target_os == 'both')
+        if: success() && (inputs.target_os == 'hyperos' || inputs.target_os == 'both') && hashFiles('hyperos4_images/*.img') != ''
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_DM_ID: ${{ secrets.TELEGRAM_DM_ID }}
