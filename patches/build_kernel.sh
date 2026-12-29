@@ -179,9 +179,16 @@ prepare_finasu_cert() {
         echo "[*] FinaSU manager cert already prepared (size=${FINASU_CERT_SIZE})"
         return 0
     fi
+    # Ensure extract_manager_cert.py is available (script runs from kernel/)
     if [ ! -f "extract_manager_cert.py" ]; then
-        echo "❌ [ERROR] extract_manager_cert.py missing (should be copied from patches/)."
-        exit 1
+        if [ -f "${GITHUB_WORKSPACE:-}/patches/extract_manager_cert.py" ]; then
+            cp "${GITHUB_WORKSPACE}/patches/extract_manager_cert.py" ./extract_manager_cert.py
+        elif [ -f "../patches/extract_manager_cert.py" ]; then
+            cp "../patches/extract_manager_cert.py" ./extract_manager_cert.py
+        else
+            echo "⚠️ [WARN] extract_manager_cert.py missing; skipping FinaSU manager cert embedding (FinaSU manager compat disabled for this build)."
+            return 0
+        fi
     fi
     mkdir -p FinaSU
     local FINASU_APK_URL
@@ -192,18 +199,19 @@ prepare_finasu_cert() {
     fi
     if [ ! -f "FinaSU/manager.apk" ]; then
         echo "[*] Downloading FinaSU manager APK for cert: ${FINASU_APK_URL}"
-        curl -sL --fail --retry 3 --max-time 300 -o FinaSU/manager.apk "${FINASU_APK_URL}" || {
-            echo "❌ [ERROR] FinaSU manager APK download failed."
-            exit 1
-        }
+        if ! curl -sL --fail --retry 3 --max-time 300 -o FinaSU/manager.apk "${FINASU_APK_URL}"; then
+            echo "⚠️ [WARN] FinaSU manager APK download failed; skipping FinaSU manager cert embedding."
+            return 0
+        fi
     fi
     local CERT_INFO
-    CERT_INFO=$(python3 extract_manager_cert.py FinaSU/manager.apk | head -n 1)
+    CERT_INFO=$(python3 extract_manager_cert.py FinaSU/manager.apk | head -n 1) || true
     FINASU_CERT_SIZE=$(echo "${CERT_INFO}" | awk '{print $1}')
     FINASU_CERT_HASH=$(echo "${CERT_INFO}" | awk '{print $2}')
     if [ -z "${FINASU_CERT_SIZE}" ] || [ -z "${FINASU_CERT_HASH}" ]; then
-        echo "❌ [ERROR] Could not extract FinaSU manager signing cert (size/hash)."
-        exit 1
+        echo "⚠️ [WARN] Could not extract FinaSU manager signing cert; skipping FinaSU manager cert embedding."
+        FINASU_CERT_SIZE=""; FINASU_CERT_HASH=""
+        return 0
     fi
     export FINASU_CERT_SIZE FINASU_CERT_HASH
     echo "[+] FinaSU manager cert ready (slot 2): size=${FINASU_CERT_SIZE} sha256=${FINASU_CERT_HASH}"
@@ -259,6 +267,10 @@ obj-y += finasu_susfs_compat.o
         echo "[+] Added finasu_susfs_compat.o to fs/Makefile"
     fi
     prepare_finasu_cert
+    if [ -z "${FINASU_CERT_SIZE:-}" ] || [ -z "${FINASU_CERT_HASH:-}" ]; then
+        echo "❌ [ERROR] FinaSU build requires FinaSU manager signing cert (size/hash)."
+        exit 1
+    fi
     echo "CONFIG_KSU=y" >> "arch/arm64/configs/${DEFCONFIG}"
     echo "[+] FinaSU setup finished."
 }
