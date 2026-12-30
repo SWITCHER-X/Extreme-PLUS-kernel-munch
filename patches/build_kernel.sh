@@ -425,6 +425,9 @@ if needle not in t:
 p.write_text(t.replace(needle, "    /* SUSFS v2.3.0: no priority uid filter parser */"))
 print("[+] Patched FinaSU pkg_observer.c for SUSFS v2.3.0 (no priority uid filter parser)")
 
+elif "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)" not in t:
+    raise SystemExit("FinaSU pkg_observer 4.19 fsnotify anchor not found")
+
 # 4.19 compat: task_work_add() takes a bool notify (no TWA_RESUME) and
 # fsnotify_ops uses handle_event(group, inode, mask, data, data_type, name, cookie, iter_info).
 p = pathlib.Path("FinaSU/kernel/manager/pkg_observer.c")
@@ -519,8 +522,6 @@ for p in pathlib.Path("FinaSU/kernel").rglob("*.c"):
         p.write_text(t)
         print(f"[+] Patched {p} for 4.19 task_work/put_task_struct")
 PY
-elif "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)" not in t:
-    raise SystemExit("FinaSU pkg_observer 4.19 fsnotify anchor not found")
 
 # extension/susfs.c: CMD_SUSFS_SET_PRIORITY_UID_FILTER is not present in SUSFS v2.3.0 headers.
 p = pathlib.Path("FinaSU/kernel/extension/susfs.c")
