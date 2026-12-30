@@ -425,6 +425,87 @@ if needle not in t:
 p.write_text(t.replace(needle, "    /* SUSFS v2.3.0: no priority uid filter parser */"))
 print("[+] Patched FinaSU pkg_observer.c for SUSFS v2.3.0 (no priority uid filter parser)")
 
+# 4.19 compat: task_work_add() takes a bool notify (no TWA_RESUME) and
+# fsnotify_ops uses handle_event(group, inode, mask, data, data_type, name, cookie, iter_info).
+p = pathlib.Path("FinaSU/kernel/manager/pkg_observer.c")
+t = p.read_text()
+if "task_work_add(current, cb, TWA_RESUME)" in t:
+    t = t.replace("task_work_add(current, cb, TWA_RESUME)", "task_work_add(current, cb, false)")
+old = """static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask, struct inode *inode, struct inode *dir,
+                                  const struct qstr *file_name, u32 cookie)
+{
+    if (!file_name)
+        return 0;
+    if (mask & FS_ISDIR)
+        return 0;
+    if (file_name->len == 13 && !memcmp(file_name->name, "packages.list", 13)) {
+        pr_info("packages.list detected: %d\n", mask);
+        ksu_defer_track_throne();
+    }
+    return 0;
+}
+
+static void ksu_free_mark(struct fsnotify_mark *mark)
+{
+    kfree(mark);
+}
+
+static const struct fsnotify_ops ksu_ops = {
+    .handle_inode_event = ksu_handle_inode_event,
+    .free_mark = ksu_free_mark,
+};"""
+new = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
+static int ksu_handle_inode_event(struct fsnotify_group *group, struct inode *inode,
+                                  u32 mask, const void *data, int data_type,
+                                  const unsigned char *file_name, u32 cookie,
+                                  struct fsnotify_iter_info *iter_info)
+{
+    (void)group; (void)inode; (void)data; (void)data_type; (void)cookie; (void)iter_info;
+    if (!file_name)
+        return 0;
+    if (mask & FS_ISDIR)
+        return 0;
+    if (!strncmp(file_name, "packages.list", 13)) {
+        pr_info("packages.list detected: %d\n", mask);
+        ksu_defer_track_throne();
+    }
+    return 0;
+}
+#else
+static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask, struct inode *inode, struct inode *dir,
+                                  const struct qstr *file_name, u32 cookie)
+{
+    if (!file_name)
+        return 0;
+    if (mask & FS_ISDIR)
+        return 0;
+    if (file_name->len == 13 && !memcmp(file_name->name, "packages.list", 13)) {
+        pr_info("packages.list detected: %d\n", mask);
+        ksu_defer_track_throne();
+    }
+    return 0;
+}
+#endif
+
+static void ksu_free_mark(struct fsnotify_mark *mark)
+{
+    kfree(mark);
+}
+
+static const struct fsnotify_ops ksu_ops = {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
+    .handle_event = ksu_handle_inode_event,
+#else
+    .handle_inode_event = ksu_handle_inode_event,
+#endif
+    .free_mark = ksu_free_mark,
+};"""
+if old in t:
+    p.write_text(t.replace(old, new))
+    print("[+] Patched FinaSU pkg_observer.c for 4.19 fsnotify/task_work API")
+elif "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)" not in t:
+    raise SystemExit("FinaSU pkg_observer 4.19 fsnotify anchor not found")
+
 # extension/susfs.c: CMD_SUSFS_SET_PRIORITY_UID_FILTER is not present in SUSFS v2.3.0 headers.
 p = pathlib.Path("FinaSU/kernel/extension/susfs.c")
 t = p.read_text()
