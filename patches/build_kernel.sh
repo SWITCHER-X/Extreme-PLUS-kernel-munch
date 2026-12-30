@@ -595,6 +595,8 @@ for path, old, new in fixes:
         p.write_text(t.replace(old, new))
         print(f"[+] Patched {path} for 4.19 header path ({old} -> {new})")
 PY
+    # 4.19 SELinux compat: map 5.10+ selinux_state.policy onto 4.19 ss->policydb
+    python3 finasu_419_selinux_compat.py
     rm -rf drivers/kernelsu
     ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
     # Hook FinaSU driver into drivers/Makefile; repair stale literal '\$' hook from older versions.
