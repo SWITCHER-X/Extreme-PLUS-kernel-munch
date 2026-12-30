@@ -16,7 +16,7 @@ def sub1(old, new, label):
 
 # 1. remove_avtab_node: 4.19 te_avtab.htable is a flex_array, not a pointer array.
 sub1(
-"""static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
+r"""static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
 {
     int i;
     int ret;
@@ -65,7 +65,7 @@ sub1(
     avtab_destroy(&removed);
     return false;
 }""",
-"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+r"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
 static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
 {
     int i;
@@ -116,7 +116,6 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
     return false;
 }
 #else
-#else
         for (n = flex_array_get_ptr(db->te_avtab.htable, i); n; prev = n, n = n->next) {
             if (n != node)
                 continue;
@@ -143,14 +142,13 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
                 db->len -= shrink_size;
             return true;
         }
-#endif
 #endif""",
 "remove_avtab_node flex_array path",
 )
 
 # 2. add_filename_trans: 4.19 has struct filename_trans and hashtab_insert(h,k,d).
 sub1(
-"""static bool add_filename_trans(struct policydb *db, const char *s, const char *t, const char *c, const char *d,
+r"""static bool add_filename_trans(struct policydb *db, const char *s, const char *t, const char *c, const char *d,
                                const char *o)
 {
     struct type_datum *src, *tgt, *def;
@@ -237,7 +235,7 @@ free_trans:
 out:
     return false;
 }""",
-"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0)
+r"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0)
 static bool add_filename_trans(struct policydb *db, const char *s, const char *t, const char *c, const char *d,
                                const char *o)
 {
@@ -326,7 +324,6 @@ out:
     return false;
 }
 #else
-#else // < 5.7.0, has no filename_trans_key, but struct filename_trans
 
     struct filename_trans key;
     key.ttype = tgt->value;
@@ -353,14 +350,13 @@ out:
     }
 
     return ebitmap_set_bit(&db->filename_trans_ttypes, src->value - 1, 1) == 0;
-#endif
 #endif""",
 "add_filename_trans 4.19 path",
 )
 
 # 3. add_type: 4.19 uses flex_array for type_attr_map_array / type_val_to_struct_array / sym_val_to_name.
 sub1(
-"""static bool add_type(struct policydb *db, const char *type_name, bool attr)
+r"""static bool add_type(struct policydb *db, const char *type_name, bool attr)
 {
     struct type_datum *type = symtab_search(&db->p_types, type_name);
     if (type) {
@@ -433,7 +429,7 @@ sub1(
 #endif
     return true;
 }""",
-"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+r"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
 static bool add_type(struct policydb *db, const char *type_name, bool attr)
 {
     struct type_datum *type = symtab_search(&db->p_types, type_name);
@@ -618,7 +614,7 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
 # 4. add_typeattribute_raw: flex_array_get on < 5.1.
 sub1(
     "    struct ebitmap *sattr = &db->type_attr_map_array[type->value - 1];",
-    """#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+    r"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
     struct ebitmap *sattr = &db->type_attr_map_array[type->value - 1];
 #else
     struct ebitmap *sattr = flex_array_get(db->type_attr_map_array, type->value - 1);
@@ -628,7 +624,7 @@ sub1(
 
 # 5. sym_prefix_names_match: sym_val_to_name is flex_array on < 5.1.
 sub1(
-"""static bool sym_prefix_names_match(const struct policydb *db, const struct policydb *orig_db, unsigned int sym_num,
+r"""static bool sym_prefix_names_match(const struct policydb *db, const struct policydb *orig_db, unsigned int sym_num,
                                    u32 count)
 {
     char *const *live_names = db->sym_val_to_name[sym_num];
@@ -650,7 +646,7 @@ sub1(
     }
     return true;
 }""",
-"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+r"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
 static bool sym_prefix_names_match(const struct policydb *db, const struct policydb *orig_db, unsigned int sym_num,
                                    u32 count)
 {
@@ -700,7 +696,7 @@ static bool sym_prefix_names_match(const struct policydb *db, const struct polic
 
 # 6. policydb_original_prefix_matches: 4.19 has no type_val_to_struct field.
 sub1(
-"""    if (!db->type_val_to_struct || !orig_db->type_val_to_struct)
+r"""    if (!db->type_val_to_struct || !orig_db->type_val_to_struct)
         return false;
     for (i = 0; i < orig_types; i++) {
         const struct type_datum *lt = db->type_val_to_struct[i];
@@ -714,7 +710,7 @@ sub1(
         if (lt->value != ot->value || lt->attribute != ot->attribute || lt->primary != ot->primary)
             return false;
     }""",
-"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
+r"""#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)
     if (!db->type_val_to_struct || !orig_db->type_val_to_struct)
         return false;
     for (i = 0; i < orig_types; i++) {
