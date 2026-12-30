@@ -419,17 +419,10 @@ print("[+] Patched FinaSU path_hide.c for SUSFS v2.3.0 (no susfs_is_fuse_dirent_
 # pkg_observer.c: susfs_parse_priority_app_strings() is SUSFS v2.4.0+ only.
 p = pathlib.Path("FinaSU/kernel/manager/pkg_observer.c")
 t = p.read_text()
-old = """#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER) &&                                      \
-    defined(CMD_SUSFS_SET_PRIORITY_UID_FILTER)
-    susfs_parse_priority_app_strings();
-#endif"""
-new = """#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER) && \
-    defined(SUSFS_HAS_PRIORITY_UID_FILTER)
-    susfs_parse_priority_app_strings();
-#endif"""
-if old not in t:
-    raise SystemExit("FinaSU pkg_observer priority anchor not found")
-p.write_text(t.replace(old, new))
+needle = "    susfs_parse_priority_app_strings();"
+if needle not in t:
+    raise SystemExit("FinaSU pkg_observer priority line not found")
+p.write_text(t.replace(needle, "    /* SUSFS v2.3.0: no priority uid filter parser */"))
 print("[+] Patched FinaSU pkg_observer.c for SUSFS v2.3.0 (no priority uid filter parser)")
 
 # extension/susfs.c: CMD_SUSFS_SET_PRIORITY_UID_FILTER is not present in SUSFS v2.3.0 headers.
