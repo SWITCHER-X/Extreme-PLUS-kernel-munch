@@ -517,6 +517,30 @@ for p in pathlib.Path("FinaSU/kernel").rglob("*.c"):
         p.write_text(t)
         print(f"[+] Patched {p} for 4.19 task_work/put_task_struct")
 
+# app_profile.c: 4.19 seccomp has no filter_count and no seccomp_filter_release().
+p = pathlib.Path("FinaSU/kernel/policy/app_profile.c")
+t = p.read_text()
+old = "void seccomp_filter_release(struct task_struct *tsk);"
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
+void seccomp_filter_release(struct task_struct *tsk);
+#else
+void seccomp_filter_release(struct task_struct *tsk)
+{
+    put_seccomp_filter(tsk);
+}
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU app_profile seccomp_filter_release decl anchor not found")
+t = t.replace(old, new, 1)
+old = "    atomic_set(&current->seccomp.filter_count, 0);"
+new = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
+    atomic_set(&current->seccomp.filter_count, 0);
+#endif"""
+if old not in t:
+    raise SystemExit("FinaSU app_profile filter_count anchor not found")
+p.write_text(t.replace(old, new, 1))
+print("[+] Patched FinaSU app_profile.c for 4.19 seccomp (no filter_count / seccomp_filter_release)")
+
 # extension/susfs.c: CMD_SUSFS_SET_PRIORITY_UID_FILTER is not present in SUSFS v2.3.0 headers.
 p = pathlib.Path("FinaSU/kernel/extension/susfs.c")
 t = p.read_text()
