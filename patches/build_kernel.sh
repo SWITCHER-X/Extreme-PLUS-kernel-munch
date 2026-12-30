@@ -439,7 +439,7 @@ old = """static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask,
     if (mask & FS_ISDIR)
         return 0;
     if (file_name->len == 13 && !memcmp(file_name->name, "packages.list", 13)) {
-        pr_info("packages.list detected: %d\n", mask);
+        pr_info("packages.list detected: %d\\n", mask);
         ksu_defer_track_throne();
     }
     return 0;
@@ -466,7 +466,7 @@ static int ksu_handle_inode_event(struct fsnotify_group *group, struct inode *in
     if (mask & FS_ISDIR)
         return 0;
     if (!strncmp(file_name, "packages.list", 13)) {
-        pr_info("packages.list detected: %d\n", mask);
+        pr_info("packages.list detected: %d\\n", mask);
         ksu_defer_track_throne();
     }
     return 0;
@@ -480,7 +480,7 @@ static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask, struct i
     if (mask & FS_ISDIR)
         return 0;
     if (file_name->len == 13 && !memcmp(file_name->name, "packages.list", 13)) {
-        pr_info("packages.list detected: %d\n", mask);
+        pr_info("packages.list detected: %d\\n", mask);
         ksu_defer_track_throne();
     }
     return 0;
