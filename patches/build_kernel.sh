@@ -503,6 +503,22 @@ static const struct fsnotify_ops ksu_ops = {
 if old in t:
     p.write_text(t.replace(old, new))
     print("[+] Patched FinaSU pkg_observer.c for 4.19 fsnotify/task_work API")
+
+# 4.19 compat: task_work_add() takes a bool notify (TWA_RESUME is 5.10+),
+# and put_task_struct() needs <linux/sched/task.h> explicitly.
+python3 - <<'PY'
+import pathlib
+for p in pathlib.Path("FinaSU/kernel").rglob("*.c"):
+    t = p.read_text()
+    orig = t
+    if "TWA_RESUME" in t:
+        t = t.replace("TWA_RESUME", "false")
+    if "put_task_struct(" in t and "#include <linux/sched/task.h>" not in t:
+        t = "#include <linux/sched/task.h>\n" + t
+    if t != orig:
+        p.write_text(t)
+        print(f"[+] Patched {p} for 4.19 task_work/put_task_struct")
+PY
 elif "#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)" not in t:
     raise SystemExit("FinaSU pkg_observer 4.19 fsnotify anchor not found")
 
