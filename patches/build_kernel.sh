@@ -443,6 +443,27 @@ if old not in t:
 p.write_text(t.replace(old, new))
 print("[+] Patched FinaSU extension/susfs.c for SUSFS v2.3.0 (no priority uid filter cmd)")
 PY
+    # 4.19 compat: seccomp action cache bitmap (SECCOMP_ARCH_NATIVE_NR / filter->cache)
+    # does not exist in 4.19's struct seccomp_filter; allow/clear must be no-ops.
+    python3 - <<'PY'
+import pathlib
+p = pathlib.Path("FinaSU/kernel/infra/seccomp_cache.c")
+t = p.read_text()
+marker = '#include "infra/seccomp_cache.h"\n'
+if marker not in t:
+    raise SystemExit("FinaSU seccomp_cache include anchor not found")
+if "LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)" not in t:
+    stub = marker + """
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
+/* 4.19 seccomp has no cached action bitmap; these hooks are no-ops. */
+void ksu_seccomp_clear_cache(struct seccomp_filter *filter, int nr) { (void)filter; (void)nr; }
+void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr) { (void)filter; (void)nr; }
+#else
+"""
+    t = t.replace(marker, stub, 1) + "\n#endif\n"
+    p.write_text(t)
+print("[+] Patched FinaSU seccomp_cache.c for 4.19 (no seccomp action cache)")
+PY
     rm -rf drivers/kernelsu
     ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
     # Hook FinaSU driver into drivers/Makefile; repair stale literal '\$' hook from older versions.
