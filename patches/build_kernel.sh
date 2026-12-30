@@ -420,12 +420,11 @@ print("[+] Patched FinaSU path_hide.c for SUSFS v2.3.0 (no susfs_is_fuse_dirent_
 p = pathlib.Path("FinaSU/kernel/manager/pkg_observer.c")
 t = p.read_text()
 old = """#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER) &&                                      \
-    (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0) || defined(KSU_OPTIONAL_SELINUX_INODE))
+    defined(CMD_SUSFS_SET_PRIORITY_UID_FILTER)
     susfs_parse_priority_app_strings();
 #endif"""
 new = """#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER) && \
-    defined(SUSFS_HAS_PRIORITY_UID_FILTER) && \
-    (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0) || defined(KSU_OPTIONAL_SELINUX_INODE))
+    defined(SUSFS_HAS_PRIORITY_UID_FILTER)
     susfs_parse_priority_app_strings();
 #endif"""
 if old not in t:
