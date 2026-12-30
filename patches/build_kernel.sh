@@ -464,6 +464,21 @@ void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr) { (void)filt
     p.write_text(t)
 print("[+] Patched FinaSU seccomp_cache.c for 4.19 (no seccomp action cache)")
 PY
+    # 4.19 compat: header paths moved between 4.19 and 5.x/6.x.
+    python3 - <<'PY'
+import pathlib
+fixes = [
+    ("FinaSU/kernel/infra/su_mount_ns.c", "#include <uapi/linux/mount.h>", "#include <linux/mount.h>"),
+    ("FinaSU/kernel/sulog/event.c", "#include <linux/minmax.h>", "#include <linux/kernel.h>"),
+    ("FinaSU/kernel/manager/apk_sign.c", "#include <linux/hex.h>", "#include <linux/kernel.h>"),
+]
+for path, old, new in fixes:
+    p = pathlib.Path(path)
+    t = p.read_text()
+    if old in t:
+        p.write_text(t.replace(old, new))
+        print(f"[+] Patched {path} for 4.19 header path ({old} -> {new})")
+PY
     rm -rf drivers/kernelsu
     ln -sfn "$(realpath --relative-to=drivers FinaSU/kernel)" drivers/kernelsu
     # Hook FinaSU driver into drivers/Makefile; repair stale literal '\$' hook from older versions.
