@@ -60,7 +60,7 @@ jobs:
             TARGET_LABEL="AOSP ONLY (Android 13–17 / A16 & A17 Tested)"
           fi
 
-          START_MSG=$(printf '🚀 <b>EXTREME++ Build Started!</b>\n📱 <b>Device:</b> POCO F4 (munch)\n🏎️ <b>Edition:</b> EXTREME++ Gaming (BMW Edition)\n🎯 <b>Target:</b> %s\n%s\n\n📝 <b>Extreme plus changelog</b>\n\nAdded finasu by notswitcherx for\n• KowSU + SuSFS, KowSU No SuSFS, FinaSU + SuSFS, NoRoot\n• HyperOS and AOSP (POCO F4 / munch)\n\n⚡ <b>Default Clock:</b> 3.19 GHz Unlocked Peak (Dynamic Profiles)\n👑 <b>Author:</b> Extreme++ by @pandey_ji_8' "${TARGET_LABEL}" "${ROOT_LABEL}")
+          START_MSG=$(printf '🚀 <b>EXTREME++ Build Started!</b>\n📱 <b>Device:</b> POCO F4 (munch)\n🏎️ <b>Edition:</b> EXTREME++ Gaming (BMW Edition)\n🎯 <b>Target:</b> %s\n%s\n\n📝 <b>Extreme plus changelog</b>\n\nAdded finasu by @notswitcherx for\n• KowSU + SuSFS, KowSU No SuSFS, FinaSU + SuSFS, NoRoot\n• HyperOS and AOSP (POCO F4 / munch)\n\n⚡ <b>Default Clock:</b> 3.19 GHz Unlocked Peak (Dynamic Profiles)\n👑 <b>Author:</b> Extreme++ by @pandey_ji_8' "${TARGET_LABEL}" "${ROOT_LABEL}")
 
           for chat in "${TARGETS[@]}"; do
             curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_TOKEN }}/sendMessage" \
@@ -432,7 +432,7 @@ jobs:
           ---
 
           ### 📝 Extreme plus changelog
-          Added finasu by notswitcherx for
+          Added finasu by @notswitcherx for
           - KowSU + SuSFS v2.3.0, KowSU No SuSFS, FinaSU + SuSFS v2.3.0, NoRoot
           - Xiaomi HyperOS and AOSP (POCO F4 / munch)
           - All rooted variants also embed the FinaSU manager signing cert for FinaSU manager compatibility.
@@ -507,7 +507,7 @@ jobs:
             ROOT_DESC="🚀 <b>Root Variants:</b> NoRoot, KowSU No SuSFS, KowSU + SuSFS v2.3.0, FinaSU + SuSFS v2.3.0"
           fi
 
-          MSG=$(printf '🔥 <b>EXTREME++ BMW Edition [Official Stable] Release #%s</b>\n\n📱 <b>Device:</b> POCO F4 (munch)\n🏎️ <b>Edition:</b> EXTREME++ Gaming (BMW Edition)\n🛠️ <b>Toolchain:</b> ZyC-Clang 16.0.6 + LLD\n👑 <b>Author:</b> Extreme++ by @pandey_ji_8\n%s\n\n✨ <b>Dynamic In-Kernel Profiles (/sys/kernel/extreme_profile):</b>\n• 🚀 <b>Gaming [0]:</b> 3.19GHz Prime Monster + 2.42GHz Gold (Peak 120 FPS)\n• ⚖️ <b>Balanced [1]:</b> 2.84GHz Prime Sweet-Spot + 2.25GHz Gold (Zero Heat 90 FPS)\n• 🔋 <b>Battery [2]:</b> 2.42GHz Prime Marathon + 1.96GHz Gold (All-Day SOT)\n\n\n📝 <b>Extreme plus changelog</b>\n\nAdded finasu by notswitcherx for\n• KowSU + SuSFS, KowSU No SuSFS, FinaSU + SuSFS, NoRoot\n• HyperOS and AOSP (POCO F4 / munch)\n\n📦 <i>Uploading flashable ZIP packages below...</i>' \
+          MSG=$(printf '🔥 <b>EXTREME++ BMW Edition [Official Stable] Release #%s</b>\n\n📱 <b>Device:</b> POCO F4 (munch)\n🏎️ <b>Edition:</b> EXTREME++ Gaming (BMW Edition)\n🛠️ <b>Toolchain:</b> ZyC-Clang 16.0.6 + LLD\n👑 <b>Author:</b> Extreme++ by @pandey_ji_8\n%s\n\n✨ <b>Dynamic In-Kernel Profiles (/sys/kernel/extreme_profile):</b>\n• 🚀 <b>Gaming [0]:</b> 3.19GHz Prime Monster + 2.42GHz Gold (Peak 120 FPS)\n• ⚖️ <b>Balanced [1]:</b> 2.84GHz Prime Sweet-Spot + 2.25GHz Gold (Zero Heat 90 FPS)\n• 🔋 <b>Battery [2]:</b> 2.42GHz Prime Marathon + 1.96GHz Gold (All-Day SOT)\n\n\n📝 <b>Extreme plus changelog</b>\n\nAdded finasu by @notswitcherx for\n• KowSU + SuSFS, KowSU No SuSFS, FinaSU + SuSFS, NoRoot\n• HyperOS and AOSP (POCO F4 / munch)\n\n📦 <i>Uploading flashable ZIP packages below...</i>' \
             "${{ github.run_number }}" "${ROOT_DESC}")
 
           TARGETS=()
